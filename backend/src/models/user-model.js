@@ -21,5 +21,12 @@ const userSchema = new mongoose.Schema({
   timestamps: true,
 });
 
+
+userSchema.methods.toJSON = function () {
+  const obj = this.toObject();
+  delete obj.passwordHash;
+  return obj;
+};
+
 export const User = mongoose.model("User", userSchema);
 export default User;
