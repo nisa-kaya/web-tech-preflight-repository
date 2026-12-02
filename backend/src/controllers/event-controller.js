@@ -7,7 +7,8 @@ function notFound(res) {
   return res.status(404).json({ error: { message: "Event not found" } });
 }
 
-const KORUNAN_ALANLAR = ["_id", "createdAt", "updatedAt", "__v"];
+
+const KORUNAN_ALANLAR = ["_id", "owner", "createdAt", "updatedAt", "__v"];
 
 export async function getEvents(req, res, next) {
   try {
@@ -17,12 +18,11 @@ export async function getEvents(req, res, next) {
     if (category) filter.category = category;
     
     if (search) {
-     
       const guvenli = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       filter.title = { $regex: guvenli, $options: "i" }; 
     }
     
-    const events = await Event.find(filter).sort({ date: 1 });
+    const events = await Event.find(filter).sort({ date: 1 }).populate("owner", "name email");
     res.json(events);
   } catch (err) {
     next(err);
@@ -31,7 +31,8 @@ export async function getEvents(req, res, next) {
 export async function getUpcomingEvents(req, res, next) {
   try {
     const events = await Event.find({ date: { $gte: todayStart() } }) 
-      .sort({ date: 1, time: 1 });
+      .sort({ date: 1, time: 1 })
+      .populate("owner", "name email");
     res.json(events);
   } catch (err) {
     next(err);
@@ -44,7 +45,7 @@ export async function getEventById(req, res, next) {
       return notFound(res); 
     }
 
-    const event = await Event.findById(req.params.id);
+    const event = await Event.findById(req.params.id).populate("owner", "name email");
     if (!event) {
       return notFound(res); 
     }
@@ -56,7 +57,13 @@ export async function getEventById(req, res, next) {
 
 export async function createEvent(req, res, next) {
   try {
-    const event = await Event.create(req.body ?? {});
+    
+    const eventData = {
+      ...(req.body ?? {}),
+      owner: req.user.id,
+    };
+
+    const event = await Event.create(eventData);
     res.status(201).json(event);
   } catch (err) {
     if (err.name === "ValidationError") {
@@ -81,6 +88,14 @@ export async function updateEvent(req, res, next) {
         .json({ error: { message: `${korunan.join(", ")} cannot be changed` } });
     }
 
+    
+    const eventToUpdate = await Event.findById(req.params.id);
+    if (!eventToUpdate) return notFound(res);
+
+    if (eventToUpdate.owner.toString() !== req.user.id) {
+      return res.status(403).json({ error: { message: "Forbidden: You are not the owner of this event" } });
+    }
+
     const event = await Event.findByIdAndUpdate(req.params.id, body, {
       returnDocument: "after", 
       runValidators: true,     
@@ -97,13 +112,21 @@ export async function updateEvent(req, res, next) {
 }
 
 export async function deleteEvent(req, res, next) {
-try {
-if (!mongoose.isValidObjectId(req.params.id))
-return notFound(res);
-const event = await Event.findByIdAndDelete(req.params.id);
-if (!event) return notFound(res); // ikinci silme de buraya
-res.status(204).end();
-} catch (err) {
-next(err);
-}
+  try {
+    if (!mongoose.isValidObjectId(req.params.id))
+      return notFound(res);
+
+  
+    const eventToDelete = await Event.findById(req.params.id);
+    if (!eventToDelete) return notFound(res);
+
+    if (eventToDelete.owner.toString() !== req.user.id) {
+      return res.status(403).json({ error: { message: "Forbidden: You are not the owner of this event" } });
+    }
+
+    await Event.findByIdAndDelete(req.params.id);
+    res.status(204).end();
+  } catch (err) {
+    next(err);
+  }
 }

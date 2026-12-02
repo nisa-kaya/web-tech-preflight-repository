@@ -9,7 +9,7 @@ export const seedEvents = [
     description: "Yapay zekanın iş dünyasına etkileri ve gelecekteki trendler konuşulacak.",
   },
   {
-    title: "Web Geliştirme Bootcamp",
+    title: "Web Geliştirme Bootcamp atölyesi",
     category: "Atölye",
     capacity: 80,
     date: "29-11-2026",
